@@ -7,7 +7,7 @@ import { auditFixture, firedOn, query } from './helpers.mjs';
 import { runAi, PROMPTS } from '../lib/ai.mjs';
 import { analyze } from '../lib/analyze.mjs';
 
-const PRICES = { 'typesafe/jev-1.13': { prompt: 1e-7, completion: 0 }, 'openai/gpt-6-luna': { prompt: 1e-7, completion: 5e-7 } };
+const PRICES = { 'typesafe/jev-1.14': { prompt: 1e-7, completion: 0 }, 'openai/gpt-6-luna': { prompt: 1e-7, completion: 5e-7 } };
 // The worst case lib/ai.mjs reserves for a decision call, to make a fake bill exactly that.
 const worstDecision = (body) => (Math.ceil(Buffer.byteLength(body) / 2) + 500) * 1e-7;
 

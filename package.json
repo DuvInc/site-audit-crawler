@@ -31,7 +31,8 @@
   "scripts": {
     "audit": "node bin/site-audit.mjs run",
     "example": "node --no-warnings test/make-example.mjs",
-    "test": "node --no-warnings --test --test-force-exit test/*.test.mjs"
+    "test": "node --no-warnings --test --test-force-exit test/*.test.mjs",
+    "eval:models": "node test/eval-models.mjs"
   },
   "dependencies": {
     "cheerio": "^1.2.0"
