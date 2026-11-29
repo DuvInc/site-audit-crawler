@@ -157,3 +157,25 @@ test('banded near-duplicate search finds exactly the pairs a full comparison fin
   assert.ok(brute.size >= 50, `planted pairs found: ${brute.size}`);
   assert.deepEqual([...banded].sort(), [...brute].sort());
 });
+
+test('with maxResources, pages and resources have their own budgets', async () => {
+  const run = async (opts) => {
+    const { db } = durableObjectLike();
+    db.exec(SCHEMA);
+    await initCrawl(db, { start: `${site.origin}/`, ...opts });
+    let last;
+    for (;;) if ((last = await crawlBatch(db, { size: 50 })).done) break;
+    const n = (sql) => db.prepare(sql).get().n;
+    const resources = n("SELECT count(*) AS n FROM pages WHERE type IN ('image','css','js')");
+    return { last, resources, others: n('SELECT count(*) AS n FROM pages') - resources };
+  };
+  const all = await run({ max: 1000 });
+  assert.ok(all.resources > 0, 'the fixture links some resources');
+  const none = await run({ max: 1000, maxResources: 0 });
+  assert.equal(none.resources, 0, 'a resource budget of 0 reads no resource');
+  assert.equal(none.others, all.others, 'and every page is still read');
+  assert.equal(none.last.pages, all.others, 'progress counts pages apart');
+  const few = await run({ max: 3, maxResources: 1000 });
+  assert.equal(few.last.pages, 3, 'max counts pages only');
+  assert.equal(few.others, 3);
+});

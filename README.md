@@ -161,7 +161,8 @@ import { SCHEMA, durableObjectDb, initCrawl, crawlBatch, analyzeDb } from 'site-
 // inside a Durable Object
 const db = durableObjectDb(this.ctx.storage);
 db.exec(SCHEMA);
-await initCrawl(db, { start: 'https://example.com/', max: 5000 });
+// maxResources (optional): `max` then counts pages only, and images, CSS and JS get their own budget
+await initCrawl(db, { start: 'https://example.com/', max: 5000, maxResources: 25000 });
 // one call per Workflow step, for example
 let r;
 do r = await crawlBatch(db, { size: 200, concurrency: 6 }); while (!r.done);
