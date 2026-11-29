@@ -23,7 +23,7 @@ const HELP = `site-audit: crawl a website into SQLite and audit it.
   site-audit compare <old> <new>       what changed between two analysed crawls
   site-audit llms <dir>                a draft llms.txt from the crawl, and the site's own file checked
 
-Crawl     --max 5000  --concurrency 5  --include <regex>  --exclude <regex>  --no-external
+Crawl     --max 5000  --max-resources <n>  --concurrency 5  --include <regex>  --exclude <regex>  --no-external
           --user-agent <string>  --out <folder, default audits>  --dir <exact crawl folder>
 Run       --no-render  --gsc google|treg  --ai
 Render    --sample 20                         (Chrome: installed Google Chrome, or CHROME_PATH)
@@ -40,7 +40,7 @@ AI        --budget 0.5 (a hard cap: never exceeded)  --pilot 5  --dry (prints th
 const argv = process.argv.slice(2);
 const has = (name) => argv.includes(`--${name}`);
 const opt = (name, def) => (has(name) ? argv[argv.indexOf(`--${name}`) + 1] : def);
-const valued = new Set(['ai-include', 'ai-exclude', 'chat-tier', 'max', 'concurrency', 'include', 'exclude', 'user-agent', 'out', 'dir', 'gsc', 'sample', 'days', 'inspect', 'property', 'budget', 'pilot', 'steps', 'decision-model', 'chat-model']);
+const valued = new Set(['ai-include', 'ai-exclude', 'chat-tier', 'max', 'max-resources', 'concurrency', 'include', 'exclude', 'user-agent', 'out', 'dir', 'gsc', 'sample', 'days', 'inspect', 'property', 'budget', 'pilot', 'steps', 'decision-model', 'chat-model']);
 const positional = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && argv[i - 1].startsWith('--') && valued.has(argv[i - 1].slice(2))));
 const [command, ...args] = positional;
 
@@ -79,6 +79,7 @@ async function doCrawl(url) {
     start: url,
     dir,
     max: Number(opt('max', 5000)),
+    maxResources: opt('max-resources') === undefined ? null : Number(opt('max-resources')),
     concurrency: Number(opt('concurrency', 5)),
     external: !has('no-external'),
     include: opt('include') ? new RegExp(opt('include')) : undefined,
