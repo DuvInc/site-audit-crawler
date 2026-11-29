@@ -33,7 +33,7 @@ GSC       --gsc google|treg  --days 90  --inspect 40  --property sc-domain:examp
 AI        --budget 0.5 (a hard cap: never exceeded)  --pilot 5  --dry (prints the worst case)
           --ai-include <regex>  --ai-exclude <regex> (which pages the models see)
           --chat-tier flex|normal (flex: half price, slower)  --steps taxonomy,pages,queries,cannibal,links
-          --decision-model typesafe/jev-1.13  --chat-model openai/gpt-6-luna
+          --decision-model typesafe/jev-1.14  --chat-model openai/gpt-6-luna
           OPENROUTER_API_KEY (and optionally OPENROUTER_BASE_URL)
 `;
 

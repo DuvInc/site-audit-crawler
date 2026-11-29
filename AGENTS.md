@@ -32,6 +32,7 @@ lib/
   compare.mjs         two analysed crawls, what changed
   index.mjs           everything in one import
 test/                 node:test, a fixture site on localhost, fake transports; no key, no internet
+test/eval-models.mjs  paid, never run by npm test: decision models compared on labelled pages at the rules' thresholds
 docs/thresholds.md    where every threshold comes from
 examples/             the report of the fixture site (npm run example)
 skills/site-audit/    the procedure for an agent that uses the tool
