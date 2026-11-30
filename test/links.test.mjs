@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { startFixtureSite } from './fixture-site.mjs';
-import { SCHEMA, LINKS_PER_PART, initCrawl, crawlBatch, analyzeDb, assertLinearOverLinks, upgradeLinkStorage, importSearchConsoleDb } from '../lib/core.mjs';
+import { SCHEMA, LINKS_PER_PART, initCrawl, crawlBatch, analyzeDb, assertLinearOverLinks, upgradeLinkStorage, importSearchConsoleDb, buildLinkTargets } from '../lib/core.mjs';
 
 
 /** A node:sqlite handle that sends every read of the links through the plan guard before running it. */
@@ -126,6 +126,11 @@ test('a crawl made with a links table is moved to packed rows without losing a l
   assert.deepEqual(after, before);
   assert.equal(db.prepare("SELECT count(*) AS n FROM link_rows WHERE src = 'https://a/2'").get().n, 2);
   assert.equal(upgradeLinkStorage(db), false, 'a second call has nothing to do');
+  // who links to a page answers at once, before any new analysis
+  db.exec('CREATE TABLE pages (url TEXT PRIMARY KEY)');
+  for (const u of ['https://a/0', 'https://a/1', 'https://a/2', 'https://a/3', 'https://a/t1']) db.prepare('INSERT INTO pages VALUES (?)').run(u);
+  buildLinkTargets(db);
+  assert.deepEqual(db.prepare("SELECT DISTINCT src FROM links_in WHERE dst = 'https://a/t1' ORDER BY src").all().map((r) => r.src), ['https://a/0', 'https://a/1', 'https://a/2', 'https://a/3']);
 });
 
 test('a second analysis of the same crawl rewrites no page and no link target', async () => {
