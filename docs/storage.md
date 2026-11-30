@@ -65,6 +65,19 @@ The rule, for any query on `links` or `gsc_queries`:
 - **Memory**: `link_targets` is built from integer pairs deduplicated per source page (a page showing one image 500 times is one pair), in several passes past 15,000 pages, so memory follows the distinct links. Near duplicates are compared without a set of every pair compared, which grew with the square of a band's size.
 - **Search Console queries from an older crawl** (a table, one row per query, no index) are moved the same way by `upgradeGscStorage`: on that table, a lookup by page read every query.
 
+## How large one crawl can be
+
+A Durable Object has 128 MB of memory. Measured 2026-11-30 in Node with the heap capped, on synthetic sites with 65 links and about 19 findings a page (more than real sites, about 7):
+
+| Pages | Analysis | Second analysis | Heap cap |
+| ---: | ---: | ---: | --- |
+| 10,000 | 30 to 42 s | 41 s | passes at 64 MB |
+| 20,000 | | | over 100 MB |
+| 30,000 | 240 s | | over 100 MB on the second analysis |
+| 50,000 | | | over 160 MB |
+
+What the memory went to, from heap snapshots: the depth and link score walks collected every link (about 2 million at 30,000 pages) in plain arrays and copied them to sort. They now use typed arrays that grow by doubling, in functions that free them on return, and the rules stream their rows. Same results, checked on the 10,000-page crawl (pages, issues and link targets hash the same before and after). Past 20,000 pages, the remaining memory is the per-page state the analysis keeps (titles, hashes, the near-duplicate bands, the issue hashes of a second analysis): reading 50,000 pages in one Durable Object needs an analysis that works in slices. A host should cap one crawl at 10,000 URLs until then.
+
 ## Tried and left aside
 
 - **One table, clustered on `(dst, src)`, no other index.** One write per link instead of three, every query unchanged. Three times cheaper than before, but still about 130 writes a page: packed rows are five times cheaper again.
