@@ -11,7 +11,9 @@ The crawl database is plain SQLite, so the same code runs on a laptop (`node:sql
 | `link_targets` | crawled URL that something links to (another row past 256 KB) | the `links_in` view: who links to one page |
 | `gsc_query_rows` | page with Search Console queries (another row past 2,000 or 256 KB) | the `gsc_queries` view |
 | `frontier` | URL queued | the crawler only |
-| `issues`, `texts`, `sitemap_urls`, `sitemaps`, `meta` | as before | the tables |
+| `issues` | finding (a page and a control) | the table itself; an analysis writes only the rows that changed |
+| `sitemap_urls` | URL a sitemap lists, `WITHOUT ROWID` keyed by `(url, sitemap)` | the table itself |
+| `texts`, `sitemaps`, `meta` | as before | the tables |
 
 The views give back exactly the columns of the tables they replaced, each cast to its old type (so `nofollow = '1'` still matches), so every query written against `links` or `gsc_queries` still runs.
 
@@ -33,6 +35,8 @@ Where the writes went before, and what removed them:
 3. **The queue, 7 writes a URL.** The "claimed" state is no longer written (a call holds what it works on in memory; a crashed call leaves its URLs queued), and the queue is `WITHOUT ROWID` with a partial index on what is still queued.
 4. **A second analysis of the same crawl** (after Search Console joins) rewrote every page's analysis columns. It now writes a page only when one of them changed, and `link_targets` likewise.
 5. **Search Console queries**, up to 100,000 rows a crawl, are packed per page like links.
+6. **Issues, rewritten by every analysis** (2026-11-30, second change). The analysis dropped and refilled `issues`, about 7 rows a page, so a second analysis paid them all again. `issueWriter` now diffs: it keeps a 53-bit hash and the rowid of each stored row (never the rows), deletes what the analysis no longer finds and inserts only what is new. A hash that matches is checked against the stored row, so a collision cannot keep a wrong one. A first analysis writes the same rows as before. Tested: a second analysis of an unchanged crawl writes no issue; after one page changes, it writes exactly the rows that differ, and ends with the rows a fresh analysis finds.
+7. **Sitemap URLs, two writes each** (the row and an index on `url`): the table is now `WITHOUT ROWID` with `(url, sitemap)` as its key, one write each. A URL listed twice in one sitemap is kept once. A crawl made before keeps its table, which still works.
 
 ## One call at a time
 

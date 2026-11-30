@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { startFixtureSite } from './fixture-site.mjs';
-import { SCHEMA, LINKS_PER_PART, PART_BYTES, MAX_URL, initCrawl, crawlBatch, analyzeDb, assertLinearOverLinks, upgradeLinkStorage, upgradeGscStorage, importSearchConsoleDb, buildLinkTargets } from '../lib/core.mjs';
+import { SCHEMA, LINKS_PER_PART, PART_BYTES, MAX_URL, initCrawl, crawlBatch, analyzeDb, assertLinearOverLinks, upgradeLinkStorage, upgradeGscStorage, importSearchConsoleDb, buildLinkTargets, issueWriter } from '../lib/core.mjs';
 
 
 /** A node:sqlite handle that sends every read of the links through the plan guard before running it. */
@@ -133,7 +133,7 @@ test('a crawl made with a links table is moved to packed rows without losing a l
   assert.deepEqual(db.prepare("SELECT DISTINCT src FROM links_in WHERE dst = 'https://a/t1' ORDER BY src").all().map((r) => r.src), ['https://a/0', 'https://a/1', 'https://a/2', 'https://a/3']);
 });
 
-test('a second analysis of the same crawl rewrites no page and no link target', async () => {
+test('a second analysis of the same crawl rewrites no page, no link target and no issue', async () => {
   const site = await startFixtureSite();
   try {
     const raw = new DatabaseSync(':memory:');
@@ -143,7 +143,7 @@ test('a second analysis of the same crawl rewrites no page and no link target', 
       exec: (q) => raw.exec(q),
       prepare(q) {
         const st = raw.prepare(q);
-        const table = q.match(/^\s*(?:UPDATE|INSERT OR REPLACE INTO|DELETE FROM)\s+(pages|link_targets)\b/i)?.[1];
+        const table = q.match(/^\s*(?:UPDATE|INSERT OR REPLACE INTO|INSERT INTO|DELETE FROM)\s+(pages|link_targets|issues)\b/i)?.[1];
         if (!table) return st;
         return new Proxy(st, {
           get(t, k) {
@@ -169,6 +169,65 @@ test('a second analysis of the same crawl rewrites no page and no link target', 
   } finally {
     await site.close();
   }
+});
+
+test('a second analysis writes only the issues that changed, and ends with the rows a fresh one finds', async () => {
+  const site = await startFixtureSite();
+  try {
+    const raw = new DatabaseSync(':memory:');
+    const written = { insert: 0, delete: 0 };
+    let counting = false;
+    const db = {
+      exec: (q) => raw.exec(q),
+      prepare(q) {
+        const st = raw.prepare(q);
+        const kind = q.match(/^\s*(INSERT INTO|DELETE FROM)\s+issues\b/i)?.[1];
+        if (!kind) return st;
+        return new Proxy(st, {
+          get(t, k) {
+            if (k !== 'run') return typeof t[k] === 'function' ? t[k].bind(t) : t[k];
+            return (...a) => {
+              const r = t.run(...a);
+              if (counting) written[kind.toUpperCase().startsWith('INSERT') ? 'insert' : 'delete'] += Number(r.changes);
+              return r;
+            };
+          },
+        });
+      },
+    };
+    db.exec(SCHEMA);
+    await crawlAll(db, `${site.origin}/`);
+    analyzeDb(db);
+    const rows = () => raw.prepare('SELECT url, code, category, priority, kind, label, detail FROM issues ORDER BY 1, 2, 7').all().map((r) => JSON.stringify(r));
+    const before = rows();
+    assert.ok(before.length > 10);
+    // One page changes: its title now matches another page's, and its description goes.
+    const [a, b] = raw.prepare("SELECT url, title FROM pages WHERE internal = 1 AND type = 'html' AND status = 200 AND title IS NOT NULL ORDER BY url LIMIT 2").all();
+    raw.prepare('UPDATE pages SET title = ?, description = NULL, description_count = 0, description_len = 0 WHERE url = ?').run(b.title, a.url);
+    counting = true;
+    analyzeDb(db);
+    counting = false;
+    const after = rows();
+    const changed = after.filter((r) => !before.includes(r)).length + before.filter((r) => !after.includes(r)).length;
+    assert.ok(changed > 0, 'the change should move some issues');
+    assert.equal(written.insert + written.delete, changed);
+    // The same rows as an analysis that starts from an empty table.
+    raw.exec('DROP TABLE issues');
+    analyzeDb(db);
+    assert.deepEqual(after, rows());
+  } finally {
+    await site.close();
+  }
+});
+
+test('an issues table of another shape is replaced, not diffed against', () => {
+  const raw = new DatabaseSync(':memory:');
+  raw.exec('CREATE TABLE issues (url TEXT, code TEXT)');
+  raw.exec("INSERT INTO issues VALUES ('https://a.test/', 'old')");
+  const w = issueWriter(raw);
+  w.put('https://a.test/', 'title_missing', 'Page titles', 'high', 'issue', 'Missing', null);
+  w.finish();
+  assert.deepEqual(raw.prepare('SELECT url, code, detail FROM issues').all().map((r) => ({ ...r })), [{ url: 'https://a.test/', code: 'title_missing', detail: null }]);
 });
 
 
