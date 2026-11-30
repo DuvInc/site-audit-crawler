@@ -8,7 +8,7 @@ How to work in this repository. The README says what the tool does; this file sa
 bin/site-audit.mjs    the CLI: reads the environment and .env, builds the transports, calls lib/
 lib/
   core.mjs            everything that runs without Node (a Cloudflare Worker, Workflow or Durable Object)
-  schema.mjs          the crawl database schema, the database-handle contract, tx()
+  schema.mjs          the crawl database schema (links packed per page, the links views, the plan guard), the database-handle contract, tx()
   crawl-core.mjs      the crawler in resumable batches: robots.txt, sitemaps, AI-readiness probes, queue in SQLite
   crawl.mjs           the Node loop around crawl-core, writing <dir>/crawl.db
   extract.mjs         everything read from one HTML document (cheerio), raw or rendered
@@ -42,7 +42,7 @@ skills/site-audit/    the procedure for an agent that uses the tool
 
 ```bash
 npm install
-npm test                                   # 96 tests, no key, no network beyond localhost
+npm test                                   # 103 tests, no key, no network beyond localhost
 npm run example                            # regenerate examples/ from the fixture site
 node bin/site-audit.mjs run <url>          # crawl, analyse, render; add --gsc google|treg and --ai
 node bin/site-audit.mjs --help
@@ -63,6 +63,7 @@ node bin/site-audit.mjs --help
 ## Things that bite
 
 - **node:sqlite prints an ExperimentalWarning on Node 22.** `bin/` hides that one warning; scripts use `node --no-warnings`.
+- **`links` and `gsc_queries` are views, not tables.** A page's links are stored as one JSON row (`link_rows`, more past 500 links), Search Console queries likewise (`gsc_query_rows`): hosts that bill per row written pay one write per page instead of three per link. A query that starts from pages and reaches links on `dst` re-reads every link per page: start from links (`CROSS JOIN`), use `links_in` for one page's inlinks, `NOT IN (SELECT dst ...)` instead of a correlated `NOT EXISTS`. `test/links.test.mjs` runs every query of a crawl and its analysis through `assertLinearOverLinks`; a new query that reads links is covered when the fixture exercises it. Why and what was measured: `docs/storage.md`.
 - **Internal means same host, `www.` ignored, port ignored.** That is why the test fixture uses `127.0.0.1` for "external" links: same server, another host name.
 - **Redirects, robots-blocked URLs and connection errors have type `unknown`**, not `html`: they have no content type. Indexability covers them; the `html` view (`internal=1 AND type='html' AND status=200`) does not.
 - **Images without a Content-Length are downloaded to be measured.** Other non-HTML files are not.
