@@ -24,10 +24,11 @@ node bin/site-audit.mjs run https://example.com --ai --budget 0.10   # adds the 
 
 ```sql
 SELECT url, detail FROM issues WHERE code = 'internal_4xx';
-SELECT l.src, l.anchor, l.position FROM links l WHERE l.dst = 'https://example.com/broken' AND l.type = 'hyperlink';
+SELECT src, anchor, position FROM links_in WHERE dst = 'https://example.com/broken' AND type = 'hyperlink';
 SELECT url, title, word_count, link_score, unique_inlinks, depth FROM pages WHERE internal = 1 AND indexable = 1 ORDER BY link_score LIMIT 20;
 ```
 
+   `links` is a view, one row per link: filter on `src` freely; for the links pointing at a page use `links_in WHERE dst = ...`, and to join pages to links on the target, start from links (`FROM links l CROSS JOIN pages p ON p.url = l.dst`), or the query reads every link once per page.
 3. Thresholds and their sources: `docs/thresholds.md`. Say when a finding rests on a convention (section F) rather than on Google's documentation.
 
 ## Before you report

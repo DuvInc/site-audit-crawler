@@ -124,8 +124,12 @@ Defaults: `typesafe/jev-1.14` as the decision model (input billed, output free, 
 
 ```sql
 -- every link to a broken URL, with the page and the anchor
-SELECT l.src, l.anchor, l.position, p.status FROM links l JOIN pages p ON p.url = l.dst
+-- (links is a view over one stored row per page: start from it, CROSS JOIN keeps that order; docs/storage.md)
+SELECT l.src, l.anchor, l.position, p.status FROM links l CROSS JOIN pages p ON p.url = l.dst
 WHERE p.status >= 400 AND l.type = 'hyperlink';
+
+-- who links to one page: a lookup, not a scan
+SELECT src, anchor, position FROM links_in WHERE dst = 'https://example.com/pricing';
 
 -- the pages Google shows most that internal links serve least
 SELECT g.url, g.impressions, round(g.position, 1) AS position, p.link_score, p.unique_inlinks

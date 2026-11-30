@@ -171,3 +171,22 @@ test('a second analysis of the same crawl rewrites no page and no link target', 
   }
 });
 
+
+test('without a fetch of its own, the crawl calls the global fetch the way a Worker requires', async () => {
+  const site = await startFixtureSite();
+  const real = globalThis.fetch;
+  // workerd refuses a fetch called as a method of another object ("Illegal invocation").
+  globalThis.fetch = function (...a) {
+    if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+    return real(...a);
+  };
+  try {
+    const db = new DatabaseSync(':memory:');
+    db.exec(SCHEMA);
+    await crawlAll(db, `${site.origin}/`);
+    assert.equal(db.prepare('SELECT status FROM pages WHERE url = ?').get(`${site.origin}/`).status, 200);
+  } finally {
+    globalThis.fetch = real;
+    await site.close();
+  }
+});
