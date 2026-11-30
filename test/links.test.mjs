@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { startFixtureSite } from './fixture-site.mjs';
-import { SCHEMA, LINKS_PER_PART, PART_BYTES, initCrawl, crawlBatch, analyzeDb, assertLinearOverLinks, upgradeLinkStorage, upgradeGscStorage, importSearchConsoleDb, buildLinkTargets } from '../lib/core.mjs';
+import { SCHEMA, LINKS_PER_PART, PART_BYTES, MAX_URL, initCrawl, crawlBatch, analyzeDb, assertLinearOverLinks, upgradeLinkStorage, upgradeGscStorage, importSearchConsoleDb, buildLinkTargets } from '../lib/core.mjs';
 
 
 /** A node:sqlite handle that sends every read of the links through the plan guard before running it. */
@@ -260,12 +260,13 @@ test('a packed row stays under its byte limit, whatever the links hold', async (
     const sizes = db.prepare('SELECT length(CAST(links AS BLOB)) AS b FROM link_rows').all().map((r) => r.b);
     assert.ok(sizes.length >= 3, `600 links of 900 characters in ${sizes.length} rows`);
     assert.ok(Math.max(...sizes) <= PART_BYTES, `a row of ${Math.max(...sizes)} bytes`);
-    // a 50,000-character URL and a 5,000-character anchor are cut, not refused
+    // a 50,000-character URL is not stored nor followed (never cut: two URLs would become one); long anchors are cut
     const db2 = new DatabaseSync(':memory:');
     db2.exec(SCHEMA);
     await crawlAll(db2, site.start, { max: 1, external: false });
-    const longest = db2.prepare('SELECT max(length(dst)) AS d, max(length(anchor)) AS a FROM links').get();
-    assert.ok(longest.d <= 4096 && longest.a <= 1000, JSON.stringify(longest));
+    const longest = db2.prepare('SELECT max(length(dst)) AS d, max(length(anchor)) AS a, count(*) AS n FROM links').get();
+    assert.ok(longest.d <= MAX_URL && longest.a <= 1000, JSON.stringify(longest));
+    assert.equal(longest.n, 1201, 'the 1,200 children and home, without the overlong URL');
   } finally {
     site.close();
   }
@@ -303,4 +304,70 @@ test('a crawl whose Search Console queries are a table is moved to packed rows',
   assert.equal(upgradeGscStorage(db), true);
   assert.deepEqual(db.prepare('SELECT url, query, clicks, impressions, position FROM gsc_queries').all().map((r) => ({ ...r })), before);
   assert.equal(upgradeGscStorage(db), false);
+});
+
+test('a page whose write fails leaves the counters as they were, and the call ends without hanging', async () => {
+  const site = await smallSite(6);
+  try {
+    const raw = new DatabaseSync(':memory:');
+    let failPage = null;
+    const db = {
+      exec: (q) => raw.exec(q),
+      prepare(q) {
+        const st = raw.prepare(q);
+        if (!/INSERT OR REPLACE INTO pages/.test(q)) return st;
+        return { ...st, run: (...a) => { if (failPage && a[0] === failPage) throw new Error('disk'); return st.run(...a); } };
+      },
+    };
+    db.exec(SCHEMA);
+    await initCrawl(db, { start: site.start, max: 3, external: false });
+    // the start page's write fails after it queued children and found the budget: none of that may stay
+    failPage = site.start;
+    await assert.rejects(crawlBatch(db, { size: 50, concurrency: 4 }), /disk/);
+    assert.equal(raw.prepare("SELECT value FROM meta WHERE key = 'skipped_over_max'").get()?.value ?? '0', '0');
+    assert.equal(raw.prepare("SELECT value FROM meta WHERE key = 'seen'").get().value, '1');
+    // the next call reads the page again and finishes normally
+    failPage = null;
+    for (;;) if ((await crawlBatch(db, { size: 50 })).done) break;
+    assert.equal(raw.prepare('SELECT count(*) AS n FROM pages').get().n, 3);
+  } finally {
+    site.close();
+  }
+});
+
+test('a call whose deadline passed before it began does not finish a crawl with URLs still queued', async () => {
+  const site = await smallSite(3);
+  try {
+    const db = new DatabaseSync(':memory:');
+    db.exec(SCHEMA);
+    await initCrawl(db, { start: site.start, external: false });
+    const r = await crawlBatch(db, { size: 50, deadline: Date.now() - 1 });
+    assert.equal(r.done, false);
+    assert.equal(db.prepare("SELECT value FROM meta WHERE key = 'phase'").get().value, 'links');
+  } finally {
+    site.close();
+  }
+});
+
+test('the plan guard binds parameters, and reads links_in only as one lookup', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(SCHEMA);
+  // with ? left unbound a Durable Object refuses even EXPLAIN: the guard binds them
+  let bound = null;
+  const strict = { prepare: (q) => { const st = db.prepare(q); return { all: (...p) => { bound = p.length; return st.all(...p); } }; } };
+  assertLinearOverLinks(strict, "SELECT src FROM links_in WHERE dst = ? AND src != dst AND type = 'a?b' LIMIT ?");
+  assert.equal(bound, 2);
+  assert.throws(() => assertLinearOverLinks(db, "SELECT src FROM links_in WHERE dst > 'https://a/'"), /WHERE dst/);
+  // one page by its URL (the covering index when only url is read) then one scan: allowed; a list of URLs: not
+  assert.doesNotThrow(() => assertLinearOverLinks(db, "SELECT p.url, l.src FROM pages p CROSS JOIN links l ON l.dst = p.url WHERE p.url = 'https://a/'"));
+  assert.throws(() => assertLinearOverLinks(db, "SELECT p.url, l.src FROM pages p CROSS JOIN links l ON l.dst = p.url WHERE p.url IN ('https://a/', 'https://b/')"), /once per row/);
+});
+
+test('two URLs that differ only far along stay two pages after a crawl is moved', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE links (src TEXT, dst TEXT, type TEXT, anchor TEXT, alt TEXT, has_alt INTEGER, dims INTEGER, rel TEXT, nofollow INTEGER DEFAULT 0, position TEXT, target TEXT);`);
+  const base = `https://a/${'p'.repeat(5000)}`;
+  for (const d of [`${base}1`, `${base}2`]) db.prepare("INSERT INTO links (src, dst, type) VALUES ('https://a/', ?, 'hyperlink')").run(d);
+  upgradeLinkStorage(db);
+  assert.equal(db.prepare('SELECT count(DISTINCT dst) AS n FROM links').get().n, 2);
 });
