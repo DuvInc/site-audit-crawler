@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { startFixtureSite } from './fixture-site.mjs';
-import { SCHEMA, LINKS_PER_PART, initCrawl, crawlBatch, analyzeDb, assertLinearOverLinks, upgradeLinkStorage, importSearchConsoleDb, buildLinkTargets } from '../lib/core.mjs';
+import { SCHEMA, LINKS_PER_PART, PART_BYTES, initCrawl, crawlBatch, analyzeDb, assertLinearOverLinks, upgradeLinkStorage, upgradeGscStorage, importSearchConsoleDb, buildLinkTargets } from '../lib/core.mjs';
 
 
 /** A node:sqlite handle that sends every read of the links through the plan guard before running it. */
@@ -189,4 +189,118 @@ test('without a fetch of its own, the crawl calls the global fetch the way a Wor
     globalThis.fetch = real;
     await site.close();
   }
+});
+
+/** A tiny site: a start page linking to `n` children, each linking back home. */
+async function smallSite(n, extra = '') {
+  const server = createServer((req, res) => {
+    if (req.url === '/') return res.writeHead(200, { 'content-type': 'text/html' }).end(`<html><head><title>Home</title></head><body><main>${Array.from({ length: n }, (_, i) => `<a href="/c${i}">Child ${i}</a>`).join(' ')}${extra}<a href="/">Home</a></main></body></html>`);
+    res.writeHead(200, { 'content-type': 'text/html' }).end('<html><head><title>Child</title></head><body><main><a href="/">Home</a></main></body></html>');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { start: `http://localhost:${server.address().port}/`, close: () => server.close() };
+}
+
+test('a crawl that hit its page budget keeps saying so after a call that crashed before writing its counters', async () => {
+  const site = await smallSite(10);
+  try {
+    const raw = new DatabaseSync(':memory:');
+    let failCounters = false;
+    const db = {
+      exec: (q) => raw.exec(q),
+      prepare(q) {
+        const st = raw.prepare(q);
+        if (!/INSERT OR REPLACE INTO meta/.test(q)) return st;
+        return { ...st, get: st.get.bind(st), all: st.all.bind(st), run: (...a) => {
+          // the end-of-call write of the counters dies (the step is killed): `seen` is the first it writes
+          if (failCounters && a[0] === 'seen') throw new Error('killed');
+          return st.run(...a);
+        } };
+      },
+    };
+    db.exec(SCHEMA);
+    await initCrawl(db, { start: site.start, max: 3, external: false });
+    failCounters = true;
+    await assert.rejects(crawlBatch(db, { size: 50 }), /killed/);
+    assert.equal(raw.prepare("SELECT value FROM meta WHERE key = 'skipped_over_max'").get()?.value, '1');
+  } finally {
+    site.close();
+  }
+});
+
+test('two overlapping calls on one crawl run one after the other, within the page budget', async () => {
+  const site = await smallSite(10);
+  try {
+    const db = new DatabaseSync(':memory:');
+    db.exec(SCHEMA);
+    await initCrawl(db, { start: site.start, max: 2, external: false });
+    await Promise.all([crawlBatch(db, { size: 50 }), crawlBatch(db, { size: 50 })]);
+    for (;;) if ((await crawlBatch(db, { size: 50 })).done) break;
+    assert.equal(db.prepare('SELECT count(*) AS n FROM frontier').get().n, 2);
+    assert.equal(db.prepare("SELECT value FROM meta WHERE key = 'seen'").get().value, '2');
+    assert.equal(db.prepare('SELECT count(*) AS n FROM links WHERE src = ?').get(site.start).n, 11);
+  } finally {
+    site.close();
+  }
+});
+
+test('a packed row stays under its byte limit, whatever the links hold', async () => {
+  const long = 'x'.repeat(900);
+  const huge = `<a href="/${'y'.repeat(50_000)}">${'z'.repeat(5000)}</a>`;
+  const site = await smallSite(1200, huge);
+  try {
+    const db = new DatabaseSync(':memory:');
+    db.exec(SCHEMA);
+    // long anchors on every link: the byte limit, not the count, splits the rows
+    const server = createServer((req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(`<html><body><main>${Array.from({ length: 600 }, (_, i) => `<a href="/p${i}">${long}${i}</a>`).join('')}</main></body></html>`));
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const start2 = `http://localhost:${server.address().port}/`;
+    await crawlAll(db, start2, { max: 1, external: false });
+    server.close();
+    const sizes = db.prepare('SELECT length(CAST(links AS BLOB)) AS b FROM link_rows').all().map((r) => r.b);
+    assert.ok(sizes.length >= 3, `600 links of 900 characters in ${sizes.length} rows`);
+    assert.ok(Math.max(...sizes) <= PART_BYTES, `a row of ${Math.max(...sizes)} bytes`);
+    // a 50,000-character URL and a 5,000-character anchor are cut, not refused
+    const db2 = new DatabaseSync(':memory:');
+    db2.exec(SCHEMA);
+    await crawlAll(db2, site.start, { max: 1, external: false });
+    const longest = db2.prepare('SELECT max(length(dst)) AS d, max(length(anchor)) AS a FROM links').get();
+    assert.ok(longest.d <= 4096 && longest.a <= 1000, JSON.stringify(longest));
+  } finally {
+    site.close();
+  }
+});
+
+test('the views keep the old columns\' types and self links, and the guard tells one lookup from a loop', async () => {
+  const site = await smallSite(2);
+  try {
+    const db = new DatabaseSync(':memory:');
+    db.exec(SCHEMA);
+    await crawlAll(db, site.start, { external: false });
+    analyzeDb(db);
+    // the start page links to itself: links_in counts it, as the links table did
+    assert.equal(db.prepare('SELECT count(*) AS n FROM links_in WHERE dst = ? AND src = dst').get(site.start).n, 1);
+    // nofollow = '0' compared as the INTEGER column it was
+    assert.equal(db.prepare("SELECT count(*) AS n FROM links WHERE nofollow = '0'").get().n, db.prepare('SELECT count(*) AS n FROM links').get().n);
+    assert.equal(db.prepare("SELECT value FROM meta WHERE key = 'link_targets'").get().value, 'ready');
+    // one page by its URL, then one pass over the links: allowed
+    assert.doesNotThrow(() => assertLinearOverLinks(db, `SELECT p.title, l.src FROM pages p CROSS JOIN links l ON l.dst = p.url WHERE p.url = '${site.start}'`));
+    // links_in read whole: refused, with the way to do it
+    assert.throws(() => assertLinearOverLinks(db, 'SELECT dst, count(*) FROM links_in GROUP BY dst'), /WHERE dst/);
+    // a correlated range over the packed rows: refused
+    assert.throws(() => assertLinearOverLinks(db, 'SELECT p.url, (SELECT count(*) FROM links l WHERE l.src > p.url) FROM pages p'), /once per row/);
+  } finally {
+    site.close();
+  }
+});
+
+test('a crawl whose Search Console queries are a table is moved to packed rows', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE gsc_queries (url TEXT, query TEXT, clicks INTEGER, impressions INTEGER, position REAL)');
+  const ins = db.prepare('INSERT INTO gsc_queries VALUES (?,?,?,?,?)');
+  for (let i = 0; i < 30; i++) ins.run(`https://a/${i % 4}`, `q${i}`, i % 3, 10 + i, 4.5 + i / 10);
+  const before = db.prepare('SELECT url, query, clicks, impressions, position FROM gsc_queries ORDER BY url, rowid').all().map((r) => ({ ...r }));
+  assert.equal(upgradeGscStorage(db), true);
+  assert.deepEqual(db.prepare('SELECT url, query, clicks, impressions, position FROM gsc_queries').all().map((r) => ({ ...r })), before);
+  assert.equal(upgradeGscStorage(db), false);
 });

@@ -7,13 +7,13 @@ The crawl database is plain SQLite, so the same code runs on a laptop (`node:sql
 | Stored | One row per | Read through |
 | --- | --- | --- |
 | `pages` | URL | the table itself |
-| `link_rows` | page (a second row past 500 links) | the `links` view, one row per link, as the table it replaced |
-| `link_targets` | crawled URL that something links to | the `links_in` view: who links to a page |
-| `gsc_query_rows` | page with Search Console queries (a second row past 2,000) | the `gsc_queries` view |
+| `link_rows` | page (another row past 500 links or 256 KB) | the `links` view, one row per link, as the table it replaced |
+| `link_targets` | crawled URL that something links to (another row past 256 KB) | the `links_in` view: who links to one page |
+| `gsc_query_rows` | page with Search Console queries (another row past 2,000 or 256 KB) | the `gsc_queries` view |
 | `frontier` | URL queued | the crawler only |
 | `issues`, `texts`, `sitemap_urls`, `sitemaps`, `meta` | as before | the tables |
 
-The views give back exactly the columns of the tables they replaced, so every query written against `links` or `gsc_queries` still runs.
+The views give back exactly the columns of the tables they replaced, each cast to its old type (so `nofollow = '1'` still matches), so every query written against `links` or `gsc_queries` still runs.
 
 ## What changed, and what it saves
 
@@ -29,10 +29,17 @@ About 28 rows written per HTML page after, against 270 to 360 before. A host tha
 Where the writes went before, and what removed them:
 
 1. **Links, 90 % of the writes.** About 128 links a page, each a row plus two index entries. Now one row per page. The `links_src` and `links_dst` indexes are gone: a page's links are found by the primary key of `link_rows`, the pages linking to a URL by `link_targets`, filled by the analysis.
-2. **The queue's counters, 20 to 25 writes a page.** `seen`, `seen_pages`, `seen_resources` were rewritten in `meta` for every URL queued, and `skipped_over_max` for every link past the budget (12,810 writes for that one counter on ai-glot.com). They are now held in memory for one call and written once at its end. `seen*` are counted again from the queue at the start of each call, so a call that crashed loses nothing; the `skipped*` statistics can only come out low after a crash.
+2. **The queue's counters, 20 to 25 writes a page.** `seen`, `seen_pages`, `seen_resources` were rewritten in `meta` for every URL queued, and `skipped_over_max` for every link past the budget (12,810 writes for that one counter on ai-glot.com). They are now held in memory for one call and written once at its end. `seen*` are counted again from the queue at the start of each call, so a call that crashed loses nothing. The `skipped*` counts can come out low after a crash, but the first skip is written at once, in the transaction of the page that found it: that a crawl hit its budget is never lost (a host relies on it to know the crawl covers part of the site).
 3. **The queue, 7 writes a URL.** The "claimed" state is no longer written (a call holds what it works on in memory; a crashed call leaves its URLs queued), and the queue is `WITHOUT ROWID` with a partial index on what is still queued.
 4. **A second analysis of the same crawl** (after Search Console joins) rewrote every page's analysis columns. It now writes a page only when one of them changed, and `link_targets` likewise.
 5. **Search Console queries**, up to 100,000 rows a crawl, are packed per page like links.
+
+## One call at a time
+
+Two overlapping `crawlBatch` calls on one database (a retried step while the first still runs) would each
+claim the same URLs and count the budget from their own snapshot: a crawl could read past its budget and a
+page keep the links of the last writer. Calls on one database handle now queue behind each other, and a call
+returns or throws only once every one of its workers has settled. Tested.
 
 ## The trap, and the guard
 
@@ -41,17 +48,18 @@ A view over packed rows has no index on `dst`. A query that starts from pages an
 The rule, for any query on `links` or `gsc_queries`:
 
 - start from links: `FROM links l CROSS JOIN pages p ON p.url = l.dst` (SQLite keeps the written order of a `CROSS JOIN`);
-- for one page's inlinks, `links_in WHERE dst = ?`, a lookup;
+- for one page's inlinks, `links_in WHERE dst = ?`, a lookup; `links_in` read whole expands each source again for every target (897 ms against 19 ms through `links` on 400 pages), so it is for one page only;
 - `url NOT IN (SELECT dst FROM links ...)` rather than a correlated `NOT EXISTS`.
 
-`assertLinearOverLinks(db, sql)` reads a query's plan, without running it, and throws when a packed table is scanned inside another loop or a correlated subquery. `test/links.test.mjs` runs every query of a crawl, its analysis and a Search Console import through it. A host can run outside SQL through it too (Crawl82 runs its agents' SQL and its own queries through it).
+`assertLinearOverLinks(db, sql)` reads a query's plan, without running it, and throws when packed rows are scanned (or read by a range of their key) inside another loop or a correlated subquery, or when `links_in` is read whole. A lookup of one row by a whole unique key (`pages.url`) before the scan is not a loop. `test/links.test.mjs` runs every query of a crawl, its analysis and a Search Console import through it. A host can run outside SQL through it too (Crawl82 runs its agents' SQL and its own queries through it).
 
 ## Edge cases covered
 
 - **A URL written twice** (its first attempt crashed after the write, before the queue moved on): its parts are replaced, and parts the first attempt wrote past the new ones are deleted. Tested.
-- **A page with thousands of links** is split into rows of 500, read back whole and in order. A row stays far below the 2 MB a Durable Object allows. Tested.
+- **A page with thousands of links, or very long ones** is split into rows of 500 links or 256 KB of JSON, whichever comes first, read back whole and in order. A link's URL is cut at 4,096 characters and its anchor and alt text at 1,000, so no single link can fill a row. A Durable Object refuses a row over 2 MB and the local runtime does not, so the limit is enforced here: a 2 MB page of links made a 2.1 MB row, and 25,000 pages linking to one URL a 2.5 MB target row, before it (review of 2026-11-30). Tested.
 - **A crawl made before this layout**, finished or half done: `upgradeLinkStorage` moves its links table to packed rows, streaming page by page through an index on `src` (never all links in memory), one write per page. Measured in workerd on a crawl half done with the old version: 9,515 links moved for 241 writes, none lost, the crawl finished with the new code. Tested.
-- **Memory**: `link_targets` is built from integer pairs, in several passes past 15,000 pages, so a large site never holds every link at once.
+- **Memory**: `link_targets` is built from integer pairs deduplicated per source page (a page showing one image 500 times is one pair), in several passes past 15,000 pages, so memory follows the distinct links. Near duplicates are compared without a set of every pair compared, which grew with the square of a band's size.
+- **Search Console queries from an older crawl** (a table, one row per query, no index) are moved the same way by `upgradeGscStorage`: on that table, a lookup by page read every query.
 
 ## Tried and left aside
 
