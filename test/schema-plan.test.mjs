@@ -97,7 +97,7 @@ test('plan: a SaaS pricing page carries the product once, WebApplication unless 
   assert.ok(f.applicationCategory && !f.isAccessibleForFree);
 
   const db = crawlOf([['https://x.com/pricing', pricing]]);
-  db.prepare("INSERT INTO links (src, dst, type) VALUES ('https://x.com/pricing', 'https://apps.apple.com/app/x/id1', 'hyperlink')").run();
+  db.prepare('INSERT INTO link_rows VALUES (?, 0, ?)').run('https://x.com/pricing', JSON.stringify([['https://apps.apple.com/app/x/id1', 'hyperlink']]));
   assert.equal(schemaPlan(db).templates[0].types[0].type, 'SoftwareApplication');
 });
 

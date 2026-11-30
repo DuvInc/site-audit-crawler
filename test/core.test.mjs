@@ -115,7 +115,8 @@ test('a batch that crashed after claiming its URLs is claimed again, without dup
   assert.equal(claimed.length, 3);
   for (const { url } of claimed) {
     raw.prepare('UPDATE frontier SET state = 1 WHERE url = ?').run(url);
-    raw.prepare("INSERT INTO links (src, dst, type) VALUES (?, 'https://stale.example/', 'hyperlink')").run(url);
+    // A first attempt that wrote more parts than the page has: every one must go when the URL is written again.
+    for (const part of [0, 1, 7]) raw.prepare('INSERT OR REPLACE INTO link_rows VALUES (?, ?, ?)').run(url, part, JSON.stringify([['https://stale.example/', 'hyperlink']]));
   }
   for (;;) if ((await crawlBatch(db, { size: 10 })).done) break;
   assert.equal(raw.prepare("SELECT count(*) AS n FROM links WHERE dst = 'https://stale.example/'").get().n, 0);
