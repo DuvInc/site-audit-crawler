@@ -47,7 +47,7 @@ Every threshold has its source, or is marked as a convention: [docs/thresholds.m
 ```
 
 - **One SQLite file per crawl, not an interface.** `pages` has one row per URL and 76 columns, `links` one row per link with its anchor, `rel` and position (nav, header, footer, aside, overlay, content; see [docs/links.md](docs/links.md)). Most controls are a single SQL query on these tables (`lib/analyze.mjs`), so adding one is adding one line, and an agent can ask its own questions in SQL.
-- **TTFB is judged on a figure no other request disturbed.** Parallel requests make a small server look slow, so after a parallel crawl the slowest pages are timed again one at a time ([docs/crawl-timing.md](docs/crawl-timing.md)).
+- **The crawl is polite and says how it measured.** It honours the `Crawl-delay` of robots.txt (one request at a time, 10 s at most between two; `--no-crawl-delay` to ignore it), and since parallel requests make a small server look slow, TTFB is judged on the slowest pages timed again one at a time ([docs/crawl-timing.md](docs/crawl-timing.md)).
 - **Internal URLs are fetched one redirect hop at a time**, so a chain is seen as a chain. External URLs are only checked (HEAD, then GET when HEAD is refused).
 - **The code picks the candidates, the models only judge.** Two pages are compared for cannibalisation only when their target queries share most of their words; a link is proposed only where the target's subject already appears, word for word, in the source page. The judgment is a probability from a decision model, not prose from a chat model: cheaper, and a threshold you can move afterwards without paying again.
 - **Search Console totals are read without dimension.** Google drops rare queries from any request split by query, or by page and country; in the author's measurements that hid 30 to 60 % of the clicks. The site total is the only number that is not trimmed; the per-page and per-query tables are for ranking, not for totals.
@@ -168,10 +168,10 @@ const db = durableObjectDb(this.ctx.storage);
 db.exec(SCHEMA);
 // maxResources (optional): `max` then counts pages only, and images, CSS and JS get their own budget
 await initCrawl(db, { start: 'https://example.com/', max: 5000, maxResources: 25000 });
-// ttfbProbe (default 10): the slowest pages timed again one at a time at the end, docs/crawl-timing.md
+// respectCrawlDelay (default true), ttfbProbe (default 10): docs/crawl-timing.md
 // one call per Workflow step, for example
 let r;
-// a `deadline` (a Date.now() value) stops the batch; the next call resumes
+// a `deadline` (a Date.now() value) stops the batch, a Crawl-delay's wait included; the next call resumes
 do r = await crawlBatch(db, { size: 200, concurrency: 6 }); while (!r.done);
 const { summary, report } = analyzeDb(db);
 ```

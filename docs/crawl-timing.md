@@ -1,6 +1,6 @@
-# Timing of a crawl
+# Timing and pace of a crawl
 
-What the audit may conclude from the response times a crawl measures.
+Two things a crawl does to the server it reads, and what the audit may conclude from them.
 
 ## Time to first byte under parallel requests
 
@@ -23,6 +23,24 @@ Chosen over judging "relative to the distribution of the crawl": the distributio
 
 An upgrade needs nothing from a consumer: `upgradeSchema` adds the column, and an older crawl simply has no TTFB finding until it is crawled again.
 
+## Crawl-delay
+
+`Crawl-delay: n` in the `robots.txt` group that applies to the crawler (its `robotsToken`, else `*`; the crawler's own group wins whole, as for `Disallow`) asks for `n` seconds between two requests. Not part of RFC 9309, but Bing, Yandex and many hosting providers read it, and a crawler that declares itself should too.
+
+With a delay, the crawl:
+
+- starts requests to the site at least `min(n, 10)` seconds apart (`CRAWL_DELAY_CAP_S`: a site that asks for more is read every 10 s),
+- runs one request at a time, whatever `concurrency` says (so `max_parallel` is 1 and `ttfb_ms` is trustworthy),
+- counts every request to the site: pages, sitemaps and the probes of `initCrawl` that follow `robots.txt`, and the TTFB probe. External URLs are other hosts and are not delayed.
+
+`respectCrawlDelay: false` (CLI `--no-crawl-delay`) crawls at full speed. Default `true`. Give it to `initCrawl`: it is stored with the crawl's settings, so every batch agrees.
+
+Reported in the meta: `crawl_delay` is `{ declared_s, applied_ms, capped, respected }`, and `crawl_delay_waited_ms` adds up the time spent waiting, which is what says the crawl was slowed by it. `summary.crawl_delay` carries both and the report prints a line about it.
+
+A `deadline` still stops the crawl: a request whose turn comes after the deadline is not started, its URL stays queued, and the next call goes on. Cost to plan for: a 10 s delay is about 6 pages a minute, and `initCrawl` makes about eight requests after `robots.txt`, so about 80 s: call it from a step that can wait.
+
+The delay is kept in memory between the calls of one process. A call in a new process (a Worker that started again) does not know when the last request was sent and starts at once.
+
 ## For tests
 
-`crawlBatch` and `initCrawl` take `now` (a clock in ms, `performance.now` by default) and `sleep` (`async (ms)`), so a test runs a loaded crawl on a virtual clock without waiting. `test/fake-world.mjs` is such a server.
+`crawlBatch` and `initCrawl` take `now` (a clock in ms, `performance.now` by default) and `sleep` (`async (ms)`), so a test runs a delayed or loaded crawl on a virtual clock without waiting. `test/fake-world.mjs` is such a server.

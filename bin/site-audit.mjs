@@ -24,7 +24,7 @@ const HELP = `site-audit: crawl a website into SQLite and audit it.
   site-audit llms <dir>                a draft llms.txt from the crawl, and the site's own file checked
 
 Crawl     --max 5000  --max-resources <n>  --concurrency 5  --include <regex>  --exclude <regex>  --no-external
-          --ttfb-probe 10 (slowest pages timed again alone after a parallel crawl, 0: none)
+          --no-crawl-delay (ignore the Crawl-delay of robots.txt)  --ttfb-probe 10 (slowest pages timed again alone, 0: none)
           --user-agent <string>  --out <folder, default audits>  --dir <exact crawl folder>
 Run       --no-render  --gsc google|treg  --ai
 Render    --sample 20                         (Chrome: installed Google Chrome, or CHROME_PATH)
@@ -83,6 +83,7 @@ async function doCrawl(url) {
     maxResources: opt('max-resources') === undefined ? null : Number(opt('max-resources')),
     concurrency: Number(opt('concurrency', 5)),
     external: !has('no-external'),
+    respectCrawlDelay: !has('no-crawl-delay'),
     ttfbProbe: Number(opt('ttfb-probe', 10)),
     include: opt('include') ? new RegExp(opt('include')) : undefined,
     exclude: opt('exclude') ? new RegExp(opt('exclude')) : undefined,

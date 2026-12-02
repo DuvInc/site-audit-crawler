@@ -15,16 +15,19 @@ export const html = (body) => new Response(body, { status: 200, headers: { 'cont
  * `latency` ms times the requests in flight when it started (a small server queueing), so five at once are
  * five times slower than one alone. `log` holds how many requests the server held at each start.
  */
-export function world({ count = 12, latency = 300, fail = () => false, external = null } = {}) {
+export function world({ count = 12, latency = 300, fail = () => false, external = null, robots = null } = {}) {
   let clock = 0;
   let inflight = 0;
   const log = [];
+  const starts = []; // the virtual time each request to the site started, robots.txt left out
   const paths = Array.from({ length: count }, (_, i) => `/p${i + 1}`);
   const fetch = async (url, init = {}) => {
     const u = new URL(url);
     if (u.origin !== ORIGIN) return external ? external(u, init) : new Response('', { status: 200, headers: { 'content-type': 'text/html' } });
+    if (u.pathname === '/robots.txt' && robots !== null) return new Response(robots, { status: 200, headers: { 'content-type': 'text/plain' } });
     inflight++;
     log.push(inflight);
+    starts.push({ path: u.pathname, at: clock });
     const mine = inflight;
     await tick(); // the other workers start their request in this tick
     clock += latency * Math.max(mine, inflight);
@@ -34,7 +37,7 @@ export function world({ count = 12, latency = 300, fail = () => false, external 
     return new Response('not found', { status: 404, headers: { 'content-type': 'text/plain' } });
   };
   const clockApi = { now: () => clock, sleep: async (ms) => { clock += ms; await tick(); } };
-  return { fetch, log, ...clockApi, advance: (ms) => { clock += ms; } };
+  return { fetch, log, starts, ...clockApi, advance: (ms) => { clock += ms; } };
 }
 
 export async function run(w, { concurrency = 5, init = {}, batch = {} } = {}) {

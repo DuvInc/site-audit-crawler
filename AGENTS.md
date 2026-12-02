@@ -12,7 +12,7 @@ lib/
   crawl-core.mjs      the crawler in resumable batches: robots.txt, sitemaps, AI-readiness probes, queue in SQLite
   crawl.mjs           the Node loop around crawl-core, writing <dir>/crawl.db
   extract.mjs         everything read from one HTML document (cheerio), raw or rendered
-  robots.mjs          robots.txt parsing and matching (RFC 9309)
+  robots.mjs          robots.txt parsing and matching (RFC 9309), plus Crawl-delay
   structured-data.mjs the schema.org catalogue: types, fields, Google's levels, hints, builder, validator
   templates.mjs       the pages of one layout: path shape (translations together) split by structure signature
   schema-plan.mjs     the structured data plan per template: role by rules, types from the catalogue, each field's state
@@ -34,7 +34,7 @@ lib/
 test/                 node:test, a fixture site on localhost, fake transports; no key, no internet
 test/eval-models.mjs  paid, never run by npm test: decision models compared on labelled pages at the rules' thresholds
 docs/thresholds.md    where every threshold comes from
-docs/crawl-timing.md  TTFB under parallel requests
+docs/crawl-timing.md  TTFB under parallel requests, Crawl-delay
 docs/links.md         what `position` and `link_only` of a link mean
 examples/             the report of the fixture site (npm run example)
 skills/site-audit/    the procedure for an agent that uses the tool
@@ -44,7 +44,7 @@ skills/site-audit/    the procedure for an agent that uses the tool
 
 ```bash
 npm install
-npm test                                   # 126 tests, no key, no network beyond localhost
+npm test                                   # 132 tests, no key, no network beyond localhost
 npm run example                            # regenerate examples/ from the fixture site
 node bin/site-audit.mjs run <url>          # crawl, analyse, render; add --gsc google|treg and --ai
 node bin/site-audit.mjs --help

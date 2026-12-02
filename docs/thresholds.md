@@ -68,7 +68,7 @@ Levels of confidence, from the firmest:
 | Title over 60 characters or 561 px, under 30; description over 155, under 70; H1 over 70; URL over 115 | Common SEO tool defaults. They estimate truncation on screen, not a Google rule. Low priority |
 | Depth of 4 clicks or more | Common SEO tool default |
 | Image over 100 kB | Common SEO tool default |
-| 10 slowest pages timed again alone after a parallel crawl | This project. Ten pages are enough to tell a slow server from a queue |
+| Crawl-delay capped at 10 s; 10 slowest pages timed again alone | This project. A delay over 10 s would make a crawl of a few hundred pages take hours; ten pages are enough to tell a slow server from a queue |
 | Position 4 to 20 with 100 impressions or more | This project. Below position 3, each place gained counts (click curve); 100 impressions to avoid reasoning on noise |
 | Link score under 40 | This project, to reread for each site |
 | AI scores: 0.3 for an unfaithful title or description, 0.7 for a thin page, 0.75 for cannibalisation, 0.8 for a link to propose | This project, set by reading samples, not calibrated on a labelled set |
