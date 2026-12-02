@@ -35,7 +35,7 @@ Levels of confidence, from the firmest:
 | Threshold | What the tool does with it |
 | --- | --- |
 | Core Web Vitals, at the 75th percentile of real visits: **LCP 2.5 s, INP 200 ms, CLS 0.1**. ([vitals](https://web.dev/articles/vitals)) | `perf_lcp`, `perf_cls`. The tool measures one load in a local Chrome, not real visitors: a gap is a lead, a pass proves nothing |
-| TTFB: good up to **0.8 s**, poor above **1.8 s**. Not a Core Web Vital. ([TTFB](https://web.dev/articles/ttfb)) | `ttfb_needs_improvement`, `ttfb_poor` |
+| TTFB: good up to **0.8 s**, poor above **1.8 s**. Not a Core Web Vital. ([TTFB](https://web.dev/articles/ttfb)) | `ttfb_needs_improvement`, `ttfb_poor`, judged on a figure taken without parallel requests (the slowest pages timed again alone, or the whole crawl at `--concurrency 1`): [crawl-timing.md](crawl-timing.md) |
 | Lighthouse warns above about **800 DOM nodes** and fails above about **1,400**. ([DOM size](https://developer.chrome.com/docs/lighthouse/performance/dom-size)) | `dom_over_1400` |
 | **Never lazy-load the LCP image**, give it `fetchpriority="high"`, prefer AVIF or WebP. ([optimize LCP](https://web.dev/articles/optimize-lcp)) | `lcp_lazy`, `lcp_no_priority` (on the real LCP element, read while rendering), `image_legacy_format` |
 
@@ -68,6 +68,7 @@ Levels of confidence, from the firmest:
 | Title over 60 characters or 561 px, under 30; description over 155, under 70; H1 over 70; URL over 115 | Common SEO tool defaults. They estimate truncation on screen, not a Google rule. Low priority |
 | Depth of 4 clicks or more | Common SEO tool default |
 | Image over 100 kB | Common SEO tool default |
+| 10 slowest pages timed again alone after a parallel crawl | This project. Ten pages are enough to tell a slow server from a queue |
 | Position 4 to 20 with 100 impressions or more | This project. Below position 3, each place gained counts (click curve); 100 impressions to avoid reasoning on noise |
 | Link score under 40 | This project, to reread for each site |
 | AI scores: 0.3 for an unfaithful title or description, 0.7 for a thin page, 0.75 for cannibalisation, 0.8 for a link to propose | This project, set by reading samples, not calibrated on a labelled set |

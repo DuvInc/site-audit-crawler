@@ -34,6 +34,7 @@ lib/
 test/                 node:test, a fixture site on localhost, fake transports; no key, no internet
 test/eval-models.mjs  paid, never run by npm test: decision models compared on labelled pages at the rules' thresholds
 docs/thresholds.md    where every threshold comes from
+docs/crawl-timing.md  TTFB under parallel requests
 docs/links.md         what `position` and `link_only` of a link mean
 examples/             the report of the fixture site (npm run example)
 skills/site-audit/    the procedure for an agent that uses the tool
@@ -43,7 +44,7 @@ skills/site-audit/    the procedure for an agent that uses the tool
 
 ```bash
 npm install
-npm test                                   # 103 tests, no key, no network beyond localhost
+npm test                                   # 126 tests, no key, no network beyond localhost
 npm run example                            # regenerate examples/ from the fixture site
 node bin/site-audit.mjs run <url>          # crawl, analyse, render; add --gsc google|treg and --ai
 node bin/site-audit.mjs --help
