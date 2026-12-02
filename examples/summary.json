@@ -127,11 +127,15 @@
   "links": [
     {
       "type": "hyperlink",
-      "n": 49
+      "n": 51
     },
     {
       "type": "redirect",
       "n": 5
+    },
+    {
+      "type": "image",
+      "n": 4
     },
     {
       "type": "hreflang",
@@ -144,19 +148,27 @@
     {
       "type": "og-image",
       "n": 1
-    },
-    {
-      "type": "image",
-      "n": 1
     }
   ],
   "schema_types": [
+    {
+      "type": "WebApplication",
+      "pages": 1
+    },
     {
       "type": "Person",
       "pages": 1
     },
     {
+      "type": "Offer",
+      "pages": 1
+    },
+    {
       "type": "Article",
+      "pages": 1
+    },
+    {
+      "type": "AggregateRating",
       "pages": 1
     }
   ],
@@ -275,45 +287,73 @@
   "slowest": [
     {
       "url": "http://localhost:4321/team",
-      "ttfb_ms": 3
-    },
-    {
-      "url": "http://localhost:4321/",
-      "ttfb_ms": 0
-    },
-    {
-      "url": "http://localhost:4321/about",
-      "ttfb_ms": 0
-    },
-    {
-      "url": "http://localhost:4321/blog/post-1",
-      "ttfb_ms": 0
-    },
-    {
-      "url": "http://localhost:4321/noindex-page",
-      "ttfb_ms": 0
-    },
-    {
-      "url": "http://localhost:4321/canonicalised",
-      "ttfb_ms": 0
-    },
-    {
-      "url": "http://localhost:4321/en/",
-      "ttfb_ms": 0
-    },
-    {
-      "url": "http://localhost:4321/fr/",
-      "ttfb_ms": 0
-    },
-    {
-      "url": "http://localhost:4321/dup-a",
-      "ttfb_ms": 0
+      "ttfb_ms": 5,
+      "ttfb_alone_ms": 0
     },
     {
       "url": "http://localhost:4321/dup-b",
-      "ttfb_ms": 0
+      "ttfb_ms": 4,
+      "ttfb_alone_ms": 0
+    },
+    {
+      "url": "http://localhost:4321/dup-a",
+      "ttfb_ms": 1,
+      "ttfb_alone_ms": 0
+    },
+    {
+      "url": "http://localhost:4321/",
+      "ttfb_ms": 0,
+      "ttfb_alone_ms": 0
+    },
+    {
+      "url": "http://localhost:4321/about",
+      "ttfb_ms": 0,
+      "ttfb_alone_ms": 0
+    },
+    {
+      "url": "http://localhost:4321/blog/post-1",
+      "ttfb_ms": 0,
+      "ttfb_alone_ms": 0
+    },
+    {
+      "url": "http://localhost:4321/noindex-page",
+      "ttfb_ms": 0,
+      "ttfb_alone_ms": 0
+    },
+    {
+      "url": "http://localhost:4321/canonicalised",
+      "ttfb_ms": 0,
+      "ttfb_alone_ms": 0
+    },
+    {
+      "url": "http://localhost:4321/en/",
+      "ttfb_ms": 0,
+      "ttfb_alone_ms": 0
+    },
+    {
+      "url": "http://localhost:4321/fr/",
+      "ttfb_ms": 0,
+      "ttfb_alone_ms": 0
     }
   ],
+  "response_time": {
+    "parallel": 5,
+    "judged_on": "probe",
+    "probe": {
+      "pages": 10,
+      "median_ms": 0,
+      "min_ms": 0,
+      "max_ms": 0
+    },
+    "note": "Response times were taken while 5 parallel requests ran, so they include queueing on the server. The ttfb findings come from the 10 slowest pages timed again one request at a time (median 0 ms, slowest 0 ms). Crawl with --concurrency 1 to judge every page."
+  },
+  "crawl_delay": {
+    "declared_s": 0,
+    "applied_ms": 0,
+    "capped": false,
+    "respected": true,
+    "waited_ms": 0
+  },
   "heaviest_html": [
     {
       "url": "http://localhost:4321/blog/post-1",
@@ -326,6 +366,18 @@
       "kb": 2,
       "word_count": 292,
       "dom_nodes": 36
+    },
+    {
+      "url": "http://localhost:4321/orphan",
+      "kb": 2,
+      "word_count": 220,
+      "dom_nodes": 16
+    },
+    {
+      "url": "http://localhost:4321/team",
+      "kb": 2,
+      "word_count": 231,
+      "dom_nodes": 20
     },
     {
       "url": "http://localhost:4321/en/",
@@ -352,12 +404,6 @@
       "dom_nodes": 16
     },
     {
-      "url": "http://localhost:4321/team",
-      "kb": 1,
-      "word_count": 231,
-      "dom_nodes": 15
-    },
-    {
       "url": "http://localhost:4321/noindex-page",
       "kb": 1,
       "word_count": 220,
@@ -368,12 +414,6 @@
       "kb": 1,
       "word_count": 220,
       "dom_nodes": 16
-    },
-    {
-      "url": "http://localhost:4321/orphan",
-      "kb": 1,
-      "word_count": 220,
-      "dom_nodes": 15
     }
   ],
   "rules_run": 121,
@@ -589,6 +629,20 @@
         {
           "url": "http://localhost:4321/missing",
           "detail": "1 source page(s), e.g. http://localhost:4321/"
+        }
+      ]
+    },
+    {
+      "code": "schema_rating_not_shown",
+      "category": "Structured data",
+      "priority": "high",
+      "kind": "issue",
+      "label": "A rating in the structured data that the page does not show: Google requires ratings visible on the page and collected from users",
+      "urls": 1,
+      "examples": [
+        {
+          "url": "http://localhost:4321/orphan",
+          "detail": "WebApplication rated 4.9"
         }
       ]
     },
@@ -871,6 +925,20 @@
       ]
     },
     {
+      "code": "image_missing_alt_text",
+      "category": "Images",
+      "priority": "low",
+      "kind": "issue",
+      "label": "Empty alt on an image that is the only content of a link (the link has no name)",
+      "urls": 1,
+      "examples": [
+        {
+          "url": "http://localhost:4321/team",
+          "detail": "1 image(s), e.g. http://localhost:4321/img/og.png"
+        }
+      ]
+    },
+    {
       "code": "missing_csp",
       "category": "Security",
       "priority": "low",
@@ -1136,7 +1204,7 @@
       "priority": "low",
       "kind": "opportunity",
       "label": "Missing",
-      "urls": 8,
+      "urls": 7,
       "examples": [
         {
           "url": "http://localhost:4321/",
@@ -1403,6 +1471,20 @@
       ]
     },
     {
+      "code": "links_empty_anchor",
+      "category": "Links",
+      "priority": "low",
+      "kind": "opportunity",
+      "label": "Internal outlinks with no anchor text",
+      "urls": 1,
+      "examples": [
+        {
+          "url": "http://localhost:4321/team",
+          "detail": "1 link(s)"
+        }
+      ]
+    },
+    {
       "code": "schema_rich_result_warnings",
       "category": "Structured data",
       "priority": "low",
@@ -1514,7 +1596,7 @@
       "words_avg": 220,
       "link_score_avg": 0,
       "inlinks_avg": 0,
-      "issues_medium_high": 4
+      "issues_medium_high": 5
     }
   ]
 }

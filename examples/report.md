@@ -6,7 +6,7 @@ Crawled on 2026-01-01: 21 URLs in 1 s (20 internal, 1 external). Every line belo
 
 ## Overview
 
-| Internal HTML pages | Indexable | Words (median) | TTFB (median) | HTML (median) |
+| Internal HTML pages | Indexable | Words (median) | TTFB (median, 5 parallel requests) | HTML (median) |
 | --- | --- | --- | --- | --- |
 | 12 | 9 | 226 | 0 ms | 1 kB |
 
@@ -34,7 +34,7 @@ Crawled on 2026-01-01: 21 URLs in 1 s (20 internal, 1 external). Every line belo
 
 ## Findings
 
-51 controls with findings, out of 121 run.
+54 controls with findings, out of 121 run.
 
 | Priority | Category | Control | URLs | Examples |
 | --- | --- | --- | --- | --- |
@@ -44,6 +44,7 @@ Crawled on 2026-01-01: 21 URLs in 1 s (20 internal, 1 external). Every line belo
 | high | Response codes | Internal redirect loop | 2 | /loop-a (/loop-a -> /loop-b)<br>/loop-b (/loop-b -> /loop-a) |
 | high | Hreflang | Missing return links | 1 | /en/ (fr: /fr/) |
 | high | Response codes | Internal client error (4xx) | 1 | /missing (1 source page(s), e.g. /) |
+| high | Structured data | A rating in the structured data that the page does not show: Google requires ratings visible on the page and collected from users | 1 | /orphan (WebApplication rated 4.9) |
 | high | Canonicals | Canonicalised | 1 | /canonicalised (/about) |
 | high | Content | Lorem ipsum placeholder | 1 | /about |
 | high | Directives | Noindex | 1 | /noindex-page (noindex ) |
@@ -61,6 +62,7 @@ Crawled on 2026-01-01: 21 URLs in 1 s (20 internal, 1 external). Every line belo
 | medium | Content | Title names a past year | 1 | /blog/post-1 (The 2019 guide to widgets) |
 | medium | Images | Over 100 kB | 1 | /img/big.png (120 kB) |
 | low | Images | Missing alt attribute | 1 | / (1 image(s), e.g. /img/big.png) |
+| low | Images | Empty alt on an image that is the only content of a link (the link has no name) | 1 | /team (1 image(s), e.g. /img/og.png) |
 | low | Security | Missing Content-Security-Policy header | 11 | /<br>/about |
 | low | Security | Missing secure Referrer-Policy header | 11 | /<br>/about |
 | low | Security | Missing X-Content-Type-Options header | 11 | /<br>/about |
@@ -71,7 +73,7 @@ Crawled on 2026-01-01: 21 URLs in 1 s (20 internal, 1 external). Every line belo
 | low | Hreflang | Missing x-default | 1 | /fr/ |
 | low | Social | Missing X cards | 9 | /<br>/about |
 | low | Social | Missing Open Graph tags | 8 | /about<br>/blog/post-1 |
-| low | Structured data | Missing | 8 | /<br>/about |
+| low | Structured data | Missing | 7 | /<br>/about |
 | low | Page titles | Below 30 characters | 7 | /about (8: About us)<br>/blog/post-1 (25: The 2019 guide to widgets) |
 | low | Links | Fewer than 5 pages link to it (Zyppy study: the group with the fewest Google clicks) | 6 | /blog/post-1 (1 linking page(s), link score 35.6)<br>/dup-a (1 linking page(s), link score 35.6) |
 | low | Page titles | Below 200 pixels (estimated) | 5 | /about (82 px: About us)<br>/dup-a (106 px: Duplicate A) |
@@ -85,6 +87,7 @@ Crawled on 2026-01-01: 21 URLs in 1 s (20 internal, 1 external). Every line belo
 | low | AI readiness | Article without a single link to an outside source (GEO study: citing sources raised visibility in AI answers) | 1 | /blog/post-1 (565 words, 0 figure(s)) |
 | low | Images | PNG, JPEG or GIF over 100 kB (web.dev: prefer AVIF or WebP) | 1 | /img/big.png (image/png, 120 kB) |
 | low | Images | Missing size attributes | 1 | / (1 image(s), e.g. /img/big.png) |
+| low | Links | Internal outlinks with no anchor text | 1 | /team (1 link(s)) |
 | low | Structured data | Structured data missing recommended fields, or in a format Google rejects | 1 | /blog/post-1 (Article without datePublished; Article without dateModified; Article without author.url) |
 | low | Structured data | Home page without WebSite structured data (name and url): the source Google prefers for the site name | 1 | / |
 | low | Sitemaps | Sitemap URLs without lastmod | 1 | / (1 of 4 URLs) |
@@ -100,7 +103,7 @@ Crawled on 2026-01-01: 21 URLs in 1 s (20 internal, 1 external). Every line belo
 | dup-a | 1 | 240 | 35.6 | 1 | 5 |
 | dup-b | 1 | 240 | 35.6 | 1 | 5 |
 | team | 1 | 231 | 91.3 | 11 | 5 |
-| orphan | 1 | 220 | 0 | 0 | 4 |
+| orphan | 1 | 220 | 0 | 0 | 5 |
 
 ## Readability for AI crawlers and agents
 
@@ -150,31 +153,36 @@ Indexable pages least served:
 | --- | --- | --- | --- |
 | /blog/post-1 | 4 | 565 | 17 |
 | / | 2 | 292 | 36 |
+| /orphan | 2 | 220 | 16 |
+| /team | 2 | 231 | 20 |
 | /en/ | 1 | 220 | 18 |
 | /dup-b | 1 | 240 | 15 |
 | /dup-a | 1 | 240 | 15 |
 | /fr/ | 1 | 220 | 16 |
-| /team | 1 | 231 | 15 |
 | /noindex-page | 1 | 220 | 16 |
 | /canonicalised | 1 | 220 | 16 |
-| /orphan | 1 | 220 | 15 |
 
-| Slowest responses | TTFB |
-| --- | --- |
-| /team | 3 ms |
-| / | 0 ms |
-| /about | 0 ms |
-| /blog/post-1 | 0 ms |
-| /noindex-page | 0 ms |
-| /canonicalised | 0 ms |
-| /en/ | 0 ms |
-| /fr/ | 0 ms |
-| /dup-a | 0 ms |
-| /dup-b | 0 ms |
+Response times were taken while 5 parallel requests ran, so they include queueing on the server. The ttfb findings come from the 10 slowest pages timed again one request at a time (median 0 ms, slowest 0 ms). Crawl with --concurrency 1 to judge every page.
+
+| Slowest responses | TTFB in the crawl (5 parallel) | TTFB alone |
+| --- | --- | --- |
+| /team | 5 ms | 0 ms |
+| /dup-b | 4 ms | 0 ms |
+| /dup-a | 1 ms | 0 ms |
+| / | 0 ms | 0 ms |
+| /about | 0 ms | 0 ms |
+| /blog/post-1 | 0 ms | 0 ms |
+| /noindex-page | 0 ms | 0 ms |
+| /canonicalised | 0 ms | 0 ms |
+| /en/ | 0 ms | 0 ms |
+| /fr/ | 0 ms | 0 ms |
 
 ## Structured data
 
 | Type | Pages |
 | --- | --- |
+| WebApplication | 1 |
 | Person | 1 |
+| Offer | 1 |
 | Article | 1 |
+| AggregateRating | 1 |
