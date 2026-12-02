@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { startFixtureSite } from './fixture-site.mjs';
-import { SCHEMA, LINKS_PER_PART, PART_BYTES, MAX_URL, initCrawl, crawlBatch, analyzeDb, assertLinearOverLinks, upgradeLinkStorage, upgradeGscStorage, importSearchConsoleDb, buildLinkTargets, issueWriter } from '../lib/core.mjs';
+import { SCHEMA, LINKS_PER_PART, PART_BYTES, MAX_URL, initCrawl, crawlBatch, analyzeDb, assertLinearOverLinks, upgradeLinkStorage, upgradeLinkViews, upgradeGscStorage, importSearchConsoleDb, buildLinkTargets, issueWriter } from '../lib/core.mjs';
 
 
 /** A node:sqlite handle that sends every read of the links through the plan guard before running it. */
@@ -109,6 +109,20 @@ test('a page with more links than a row holds is split, and read back whole and 
   } finally {
     server.close();
   }
+});
+
+test('links views of an older version gain the newest field, its packed rows read it as null', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(SCHEMA);
+  // What a version without link_only made: a view of ten fields over ten-item packed rows.
+  db.exec(`DROP VIEW links_in; DROP VIEW links;
+    CREATE VIEW links AS SELECT packed_links.src AS src, CAST(l.value->>0 AS TEXT) AS dst, CAST(l.value->>1 AS TEXT) AS type, CAST(l.value->>2 AS TEXT) AS anchor, CAST(l.value->>3 AS TEXT) AS alt, CAST(l.value->>4 AS INTEGER) AS has_alt, CAST(l.value->>5 AS INTEGER) AS dims, CAST(l.value->>6 AS TEXT) AS rel, CAST(l.value->>7 AS INTEGER) AS nofollow, CAST(l.value->>8 AS TEXT) AS position, CAST(l.value->>9 AS TEXT) AS target FROM link_rows packed_links, json_each(packed_links.links) l;`);
+  db.prepare('INSERT INTO link_rows VALUES (?, 0, ?)').run('https://a/', JSON.stringify([['https://a/i.png', 'image', null, '', 1, 0, null, 0, 'content', null]]));
+  assert.throws(() => db.prepare('SELECT link_only FROM links').all(), /no such column/);
+  assert.equal(upgradeLinkViews(db), true);
+  assert.deepEqual(db.prepare('SELECT dst, alt, has_alt, link_only FROM links').all().map((r) => ({ ...r })), [{ dst: 'https://a/i.png', alt: '', has_alt: 1, link_only: null }]);
+  assert.equal(upgradeLinkViews(db), false, 'a second call has nothing to do');
+  assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'links_in'").get(), 'links_in is back');
 });
 
 test('a crawl made with a links table is moved to packed rows without losing a link', () => {

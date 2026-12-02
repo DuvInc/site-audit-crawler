@@ -42,6 +42,7 @@ const PLANTED = {
   image_over_100kb: ['/img/big.png'],
   image_legacy_format: ['/img/big.png'],
   image_missing_alt_attribute: ['/'],
+  image_missing_alt_text: ['/team'],
   ai_bots_blocked: ['/'],
   sitemap_no_lastmod: ['/'],
   site_name_schema: ['/'],
@@ -52,6 +53,11 @@ for (const [code, paths] of Object.entries(PLANTED)) {
     assert.deepEqual(firedOn(ctx.dir, code), [...paths].sort());
   });
 }
+
+test('image_missing_alt_text counts only the empty alt of an image that is a link\'s whole content', () => {
+  const [row] = query(ctx.dir, "SELECT detail FROM issues WHERE code = 'image_missing_alt_text'");
+  assert.match(row.detail, /^1 image\(s\)/, 'the decorative image and the named one are not counted');
+});
 
 test('the clean home page is spared the page-level content controls', () => {
   for (const code of ['title_missing', 'title_duplicate', 'description_missing', 'h1_missing', 'h1_multiple', 'canonical_missing', 'content_low', 'content_near_duplicate']) {

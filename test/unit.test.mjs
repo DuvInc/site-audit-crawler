@@ -43,6 +43,21 @@ test('extract: head, headings, links with their position, and the main text with
   assert.ok(!text.includes('Legal') && !text.includes('Home'), 'navigation and footer are not content');
 });
 
+test('extract: an empty alt is decorative, except when the image is all a link holds', () => {
+  const html = `<html><body><main>
+<img src="/deco.png" alt="">
+<img src="/noalt.png">
+<a href="/a"><img src="/only.png" alt=""></a>
+<a href="/b"><img src="/named.png" alt="Logo"></a>
+<a href="/c">Read <img src="/with-text.png" alt=""></a>
+<a href="/d" aria-label="Docs"><img src="/aria.png" alt=""></a>
+<a href="/e"><img src="/one.png" alt=""><img src="/two.png" alt="Two"></a>
+</main></body></html>`;
+  const { links } = extract(html, 'https://example.com/');
+  const flag = Object.fromEntries(links.filter((l) => l.type === 'image').map((l) => [new URL(l.dst).pathname, l.link_only]));
+  assert.deepEqual(flag, { '/deco.png': 0, '/noalt.png': 0, '/only.png': 1, '/named.png': 0, '/with-text.png': 0, '/aria.png': 0, '/one.png': 0, '/two.png': 0 });
+});
+
 test('simhash: near texts are close, different texts are far', () => {
   const base = 'the quick brown fox jumps over the lazy dog and keeps running across the wide green field until night falls'.split(' ');
   const near = [...base];

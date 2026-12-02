@@ -75,6 +75,7 @@ Levels of confidence, from the firmest:
 
 ## What the research says to stop treating as a fault
 
+- **An empty `alt=""`.** It is the correct markup for a decorative image ([WCAG technique H67](https://www.w3.org/WAI/WCAG22/Techniques/html/H67)); a missing `alt` attribute is the defect (`image_missing_alt_attribute`). `image_missing_alt_text` reports an empty alt only on an image that is all a link holds (no text, `aria-label`, `aria-labelledby` or `title` beside it, no other image with an alt text): the link then has no accessible name ([H2](https://www.w3.org/WAI/WCAG22/Techniques/html/H2), [F89](https://www.w3.org/WAI/WCAG22/Techniques/failures/F89)). The crawl stores that fact as the `link_only` field of an image link.
 - **The length of a text.** Google has no preferred word count.
 - **The exact length of a title or description.** No limit; what counts is that they describe the page and differ from page to page.
 - **Crawl budget** on a site under a few tens of thousands of pages.

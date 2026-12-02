@@ -51,7 +51,9 @@ export function fixtureRoutes(origin, externalOrigin) {
     })),
     // title_duplicate with /team, description_missing, h1_missing, content_lorem
     '/about': html(page({ title: 'About us', h1: undefined, body: `<p>Lorem ipsum dolor sit amet. ${words(220)}</p><a href="/team">The team</a>` })),
-    '/team': html(page({ title: 'About us', description: 'The people behind the fixture widgets, their roles and how to reach them.', h1: 'The team', body: `<p>${words(230, 'team')}</p>` })),
+    // image_missing_alt_text: the image that is the only content of a link has an empty alt, so the link has no name.
+    // The decorative image (empty alt, no link) and the named one (an alt text) are correct and must not fire.
+    '/team': html(page({ title: 'About us', description: 'The people behind the fixture widgets, their roles and how to reach them.', h1: 'The team', body: `<p>${words(230, 'team')}</p><img src="/img/og.png" alt="" width="10" height="10"><a href="/about"><img src="/img/og.png" alt="" width="10" height="10"></a><a href="/about"><img src="/img/og.png" alt="About the widgets" width="10" height="10"></a>` })),
     // directive_noindex, and sitemap_non_indexable through the sitemap
     '/noindex-page': html(page({ title: 'A page kept out of search', description: sameDescription, h1: 'Hidden', head: '<meta name="robots" content="noindex">', body: `<p>${words(220, 'hidden')}</p>` })),
     // canonical_canonicalised
