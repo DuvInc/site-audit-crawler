@@ -34,6 +34,7 @@ lib/
 test/                 node:test, a fixture site on localhost, fake transports; no key, no internet
 test/eval-models.mjs  paid, never run by npm test: decision models compared on labelled pages at the rules' thresholds
 docs/thresholds.md    where every threshold comes from
+docs/links.md         what `position` and `link_only` of a link mean
 examples/             the report of the fixture site (npm run example)
 skills/site-audit/    the procedure for an agent that uses the tool
 ```

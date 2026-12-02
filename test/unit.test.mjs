@@ -58,6 +58,29 @@ test('extract: an empty alt is decorative, except when the image is all a link h
   assert.deepEqual(flag, { '/deco.png': 0, '/noalt.png': 0, '/only.png': 1, '/named.png': 0, '/with-text.png': 0, '/aria.png': 0, '/one.png': 0, '/two.png': 0 });
 });
 
+test('extract: a link in a dialog, a hidden or popover container or a template is interface, not content', () => {
+  const html = `<html><body><nav><a href="/nav">Nav</a></nav><main>
+<a href="/content">Content</a>
+<dialog><a href="/dialog">Dialog</a></dialog>
+<div role="dialog"><a href="/role-dialog">Role</a></div>
+<div role="alertdialog"><a href="/alertdialog">Alert</a></div>
+<div aria-modal="true"><p><a href="/modal">Modal</a></p></div>
+<div hidden><a href="/hidden">Hidden</a></div>
+<div popover><a href="/popover">Popover</a></div>
+<template><div><a href="/template">Template</a><img src="/t.png"></div></template>
+<header><dialog><a href="/header-dialog">Menu</a></dialog></header>
+<dialog><nav><a href="/dialog-nav">Nav in dialog</a></nav></dialog>
+<div role="tabpanel"><a href="/tabpanel">Tab</a></div>
+</main></body></html>`;
+  const { links } = extract(html, 'https://example.com/');
+  const at = Object.fromEntries(links.filter((l) => l.type === 'hyperlink').map((l) => [new URL(l.dst).pathname.slice(1), l.position]));
+  assert.deepEqual(at, {
+    nav: 'nav', content: 'content', dialog: 'overlay', 'role-dialog': 'overlay', alertdialog: 'overlay', modal: 'overlay',
+    hidden: 'overlay', popover: 'overlay', template: 'overlay', 'header-dialog': 'overlay', 'dialog-nav': 'nav', tabpanel: 'content',
+  });
+  assert.equal(links.find((l) => l.type === 'image').position, 'overlay');
+});
+
 test('simhash: near texts are close, different texts are far', () => {
   const base = 'the quick brown fox jumps over the lazy dog and keeps running across the wide green field until night falls'.split(' ');
   const near = [...base];
