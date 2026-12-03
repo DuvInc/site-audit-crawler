@@ -49,6 +49,20 @@ test('the summary says under how many parallel requests the figures were taken',
   assert.match(summary.response_time.note, /5 parallel requests/);
 });
 
+test('a crawl that recorded no parallelism but has lone timings says its findings come from them', async () => {
+  const w = world({ latency: 300 });
+  const db = await run(w);
+  // A crawl whose requests ran under an older version: no max_parallel. A host timed its slow pages alone since.
+  db.prepare("DELETE FROM meta WHERE key = 'max_parallel'").run();
+  db.prepare("UPDATE pages SET ttfb_alone_ms = 2400 WHERE url = 'https://example.com/p1'").run();
+  const { summary } = analyzeDb(db);
+  assert.equal(summary.response_time.parallel, null);
+  assert.equal(summary.response_time.judged_on, 'probe');
+  assert.match(summary.response_time.note, /timed again one request at a time/);
+  assert.doesNotMatch(summary.response_time.note, /are not judged: crawl again/);
+  assert.ok(fired(db, 'ttfb_poor').some((f) => f.url === 'https://example.com/p1'));
+});
+
 test('a page that answered 503 once is timed on the request that worked, not on the retry wait', async () => {
   let failed = false;
   const w = world({ count: 1, latency: 100, fail: (p) => p === '/p1' && !failed && (failed = true) });

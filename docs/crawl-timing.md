@@ -39,7 +39,14 @@ Reported in the meta: `crawl_delay` is `{ declared_s, applied_ms, capped, respec
 
 A `deadline` still stops the crawl: a request whose turn comes after the deadline is not started, its URL stays queued, and the next call goes on. Cost to plan for: a 10 s delay is about 6 pages a minute, and `initCrawl` makes about eight requests after `robots.txt`, so about 80 s: call it from a step that can wait.
 
-The delay is kept in memory between the calls of one process. A call in a new process (a Worker that started again) does not know when the last request was sent and starts at once.
+The delay is kept in memory between the calls of one process, and each call leaves the date of its last request in the meta (`crawl_delay_last_start`): a call in a new process (a Worker that started again) reads it and waits its turn. `robots.txt` counts as a request, so the first sitemap waits after it. The timeout of a request starts when the request does, after its wait.
+
+### A host with a time limit
+
+A delayed crawl can outlast what a host allows one step or one crawl.
+
+- `initCrawl(db, { deadline })` (a `Date.now()` value): the sitemaps are read until then. A sitemap index of 60 files at 10 s each takes 10 minutes; a step that times out starts over. What was not read is counted in the meta (`sitemaps_unread`), the rest of the start runs, and the crawl goes on from the links.
+- `crawlBatch(db, { stop: 'reason' })`: the host has no more time for this crawl. It ends now with what it read: the URLs still queued are set aside (frontier state 3, never fetched) and counted in the meta (`stopped_early`: `{ unread, reason, phase }`), the crawl is marked finished, and the analysis runs on the pages read. A report must then say it covers part of the site.
 
 ## For tests
 
