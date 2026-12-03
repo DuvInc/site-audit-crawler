@@ -67,10 +67,13 @@ test('extract: a link is named only by what a visitor gets: hidden text and a la
 <a href="/e"><span aria-hidden="true">Home</span><img src="/aria-hidden.png" alt=""></a>
 <a href="/f"><span style="display:none">Home</span><img src="/display-none.png" alt=""></a>
 <a href="/g"><span>Home</span><img src="/visible.png" alt=""></a>
+<a href="/h"><img src="/noscript.png" alt=""><noscript>Enable JavaScript</noscript></a>
+<a href="/i" aria-labelledby='a"b'><img src="/odd-id.png" alt=""></a><span id='a"b'>Docs</span>
+<a href="/j"><span class="sr-only">Home</span><img src="/sr-only.png" alt=""></a>
 </main></body></html>`;
   const { links } = extract(html, 'https://example.com/');
   const flag = Object.fromEntries(links.filter((l) => l.type === 'image').map((l) => [new URL(l.dst).pathname, l.link_only]));
-  assert.deepEqual(flag, { '/label-missing.png': 1, '/label-empty.png': 1, '/label-real.png': 0, '/hidden-attr.png': 1, '/aria-hidden.png': 1, '/display-none.png': 1, '/visible.png': 0 });
+  assert.deepEqual(flag, { '/label-missing.png': 1, '/label-empty.png': 1, '/label-real.png': 0, '/hidden-attr.png': 1, '/aria-hidden.png': 1, '/display-none.png': 1, '/visible.png': 0, '/noscript.png': 1, '/odd-id.png': 0, '/sr-only.png': 0 });
 });
 
 test('extract: a link in a dialog, a hidden or popover container or a template is interface, not content', () => {
