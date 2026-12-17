@@ -7,7 +7,7 @@ import { auditFixture, firedOn, query } from './helpers.mjs';
 import { runAi, PROMPTS } from '../lib/ai.mjs';
 import { analyze } from '../lib/analyze.mjs';
 
-const PRICES = { 'typesafe/jev-1.14': { prompt: 1e-7, completion: 0 }, 'openai/gpt-6-luna': { prompt: 1e-7, completion: 5e-7 } };
+const PRICES = { 'typesafe/jev-1.16': { prompt: 1e-7, completion: 0 }, 'openai/gpt-6-luna': { prompt: 1e-7, completion: 5e-7 } };
 // The worst case lib/ai.mjs reserves for a decision call, to make a fake bill exactly that.
 const worstDecision = (body) => (Math.ceil(Buffer.byteLength(body) / 2) + 500) * 1e-7;
 
@@ -72,6 +72,17 @@ test('every step fills its table, and the judgments become findings', async () =
   analyze(ctx.dir);
   assert.equal(firedOn(ctx.dir, 'ai_description_misfit').length, indexable);
   assert.ok(firedOn(ctx.dir, 'ai_cannibalisation').length > 0);
+});
+
+test('a page judged an error page gets the soft 404 alone, not advice on its title, description or opening', () => {
+  const indexable = query(ctx.dir, 'SELECT count(*) AS n FROM pages WHERE internal=1 AND indexable=1')[0].n;
+  query(ctx.dir, 'UPDATE ai_pages SET error_page = 0.95, title_fit = 0.1, description_fit = 0.1, answer_first = 0.1');
+  analyze(ctx.dir);
+  assert.equal(firedOn(ctx.dir, 'ai_soft_404').length, indexable);
+  for (const code of ['ai_description_misfit', 'ai_title_misfit', 'ai_not_answer_first']) assert.deepEqual(firedOn(ctx.dir, code), [], code);
+  query(ctx.dir, 'UPDATE ai_pages SET error_page = 0.5, description_fit = 0.1');
+  analyze(ctx.dir);
+  assert.equal(firedOn(ctx.dir, 'ai_description_misfit').length, indexable);
 });
 
 test('a second run is answered from the cache and costs nothing', async () => {

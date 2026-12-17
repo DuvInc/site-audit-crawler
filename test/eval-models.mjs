@@ -4,8 +4,8 @@
 // linkQuestion). Paid and networked, so it is not a test: `npm test` never runs
 // it (its name does not end in .test.mjs).
 //
-//   OPENROUTER_API_KEY=... node test/eval-models.mjs                       # typesafe/jev-1.13 and typesafe/jev-1.14
-//   OPENROUTER_API_KEY=... node test/eval-models.mjs typesafe/jev-1.14     # one model
+//   OPENROUTER_API_KEY=... node test/eval-models.mjs                       # typesafe/jev-1.14 and typesafe/jev-1.16
+//   OPENROUTER_API_KEY=... node test/eval-models.mjs typesafe/jev-1.16     # one model
 //
 // About 0.0005 $ per model. Exits 1 when a model lands on the wrong side of a threshold.
 import { linkQuestion, PAGE_QUESTIONS, pageState, sameSearchQuestion } from '../lib/ai.mjs';
@@ -19,6 +19,7 @@ const FLAG = {
   thin: (p) => p > 0.7,
   error_page: (p) => p > 0.7,
 };
+const FITS = ['title_fit', 'description_fit', 'answer_first'];
 const CANNIBAL = 0.75;
 const LINK = 0.8;
 
@@ -78,7 +79,7 @@ if (!process.env.OPENROUTER_API_KEY) {
   process.exit(2);
 }
 const client = openRouterClient({ apiKey: process.env.OPENROUTER_API_KEY });
-const models = process.argv.slice(2).length ? process.argv.slice(2) : ['typesafe/jev-1.13', 'typesafe/jev-1.14'];
+const models = process.argv.slice(2).length ? process.argv.slice(2) : ['typesafe/jev-1.14', 'typesafe/jev-1.16'];
 const verdicts = {};
 let failed = false;
 
@@ -95,8 +96,14 @@ for (const model of models) {
     const a = pageAnswers[i];
     cost += a.cost;
     const parts = [];
+    // analyze-core.mjs reports an error page as a soft 404 alone: its fit scores make no finding.
+    const errorPage = FLAG.error_page(a.answers.error_page.noul);
     for (const [code, flagged] of Object.entries(FLAG)) {
       const p = a.answers[code].noul;
+      if (errorPage && FITS.includes(code)) {
+        parts.push(`${code} ${p.toFixed(2)} (error page)`);
+        continue;
+      }
       const got = flagged(p);
       verdicts[model][`${c.id}:${code}`] = got;
       total++;
