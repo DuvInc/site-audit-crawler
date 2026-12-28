@@ -81,7 +81,7 @@ Two ways to give the tool read access. Both read the same data.
 
 **Your own Google API access.** Set up access to the Search Console API by following [Google's guide](https://developers.google.com/webmaster-tools), then point `GOOGLE_APPLICATION_CREDENTIALS` at a service account key (added as a user of the property) or set `GSC_ACCESS_TOKEN`, and run with `--gsc google`.
 
-**Or treg.** [treg](https://treg.to/?ref=guillaumeduv-sd2vs) is a catalog of APIs with a CLI. You connect your Google account once in the browser, and the tool calls Search Console through it: no Google Cloud project, no key file on your disk.
+**Or treg.** [treg](https://go.treg.to/guillaume) is a catalog of APIs with a CLI. You connect your Google account once in the browser, and the tool calls Search Console through it: no Google Cloud project, no key file on your disk.
 
 ```bash
 treg connections connect --provider google-search-console
